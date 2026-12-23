@@ -1,68 +1,64 @@
 
-* {
-  margin: 0;
-  padding: 0;
-  box-sizing: border-box;
+async function playGame() {
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: "environment" },
+      audio: false
+    });
+
+    let camera = document.getElementById("gameCamera");
+
+    if (!camera) {
+      camera = document.createElement("video");
+      camera.id = "gameCamera";
+      camera.autoplay = true;
+      camera.playsInline = true;
+      camera.style.cssText =
+        "position:fixed;inset:0;width:100%;height:100%;object-fit:cover;z-index:10;background:black";
+
+      document.body.appendChild(camera);
+    }
+
+    camera.srcObject = stream;
+    document.getElementById("gameControls")?.remove();
+
+    const controls = document.createElement("div");
+    controls.id = "gameControls";
+    controls.style.cssText =
+      "position:fixed;bottom:30px;left:0;width:100%;z-index:20;display:flex;justify-content:space-evenly";
+
+    controls.innerHTML = `
+      <button onclick="alert('AIM mode activated!')">AIM</button>
+      <button onclick="alert('FIRE!')">FIRE</button>
+      <button onclick="stopGame()">EXIT</button>
+    `;
+
+    document.body.appendChild(controls);
+  } catch (error) {
+    alert("Camera unavailable. Please allow camera access.");
+  }
 }
 
-body {
-  background: #101510;
-  color: white;
-  font-family: Arial, sans-serif;
-  min-height: 100vh;
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  background-image:
-    linear-gradient(#0009, #000b),
-    url("https://images.unsplash.com/photo-1519608487953-e999c86e7455");
-  background-size: cover;
-  background-position: center;
+function stopGame() {
+  const camera = document.getElementById("gameCamera");
+
+  if (camera?.srcObject) {
+    camera.srcObject.getTracks().forEach(track => track.stop());
+  }
+
+  camera?.remove();
+  document.getElementById("gameControls")?.remove();
 }
 
-.menu {
-  width: 90%;
-  max-width: 430px;
-  text-align: center;
-  padding: 30px 20px;
-  background: #101810dc;
-  border: 1px solid #77846b;
-  border-radius: 16px;
+function multiplayer() {
+  const code = prompt("Enter your room code:");
+  if (code) alert("Room code: " + code);
 }
 
-h1 {
-  font-size: 38px;
-  letter-spacing: 3px;
-  color: #d6e3b4;
-  margin-bottom: 10px;
+function weapons() {
+  alert("Weapon selection coming soon!");
 }
 
-p {
-  font-size: 11px;
-  letter-spacing: 2px;
-  color: #aab69a;
-  margin-bottom: 35px;
-}
-
-button {
-  width: 100%;
-  padding: 17px;
-  margin: 8px 0;
-  border: 1px solid #82936b;
-  background: #34452d;
-  color: white;
-  font-size: 17px;
-  font-weight: bold;
-  border-radius: 7px;
-  cursor: pointer;
-}
-
-button:active {
-  background: #667b4c;
-}
-
-footer {
-  margin-top: 25px;
-  font-size: 12px;
-  color: #c5d0b5;
+function settings() {
+  alert("Settings coming soon!");
 }
