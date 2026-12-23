@@ -335,3 +335,6 @@ window.reloadGun=reloadGun;
 window.toggleAim=toggleAim;
 window.toggleScope=toggleScope;
 window.exitMatch=exitMatch;
+const SUPABASE_URL = "https://fsaqbvqpahlizpmzkkvk.supabase.co";
+
+const SUPABASE_KEY = "sb_publishable_eGDapwen3moVtOmJDvT4zg_JdL2urr9";
