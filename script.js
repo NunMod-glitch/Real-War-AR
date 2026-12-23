@@ -1,457 +1,147 @@
 
-// ========================================
-// REAL WAR AR - FULL SCREEN EDITION
-// ========================================
-
 const SUPABASE_URL = "https://fsaqbvqpahlizpmzkkvk.supabase.co";
 const SUPABASE_KEY = "sb_publishable_eGDapwen3moVtOmJDvT4zg_JdL2urr9";
 
-let db, roomCode = "", playerId = crypto.randomUUID();
-let playerName = "", myTeam = "", myX = 50, myY = 50;
-let channel = null, cameraStream = null;
-let renderer = null, gunScene = null, gunCamera = null;
-let ammo = 30, playerHP = 100, scopeOn = false;
-
-const $ = id => document.getElementById(id);
-
-document.documentElement.style.cssText =
-  "margin:0;width:100%;height:100%;overflow:hidden;background:#080b10";
-
-document.body.style.cssText =
-  "margin:0;width:100%;height:100%;overflow:hidden;background:#080b10";
-
 document.body.innerHTML = `
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-
-<div id="game" style="
-position:fixed;inset:0;width:100%;height:100%;height:100dvh;
-background:#080b10;color:white;font-family:Arial;overflow:hidden">
-
-<div id="menu" style="padding:25px;text-align:center">
-<h1 style="color:#e63946;margin-top:45px">REAL WAR AR</h1>
-<p>WORLDWIDE MULTIPLAYER</p>
-<div id="status">Connecting...</div>
-<input id="name" placeholder="Player name" maxlength="16"
-style="padding:15px;width:85%;margin:12px 0;border-radius:8px">
-<br>
-<button onclick="createRoom()">CREATE ROOM</button>
-<br>
-<input id="room" placeholder="Room ID"
-style="padding:15px;width:85%;margin:12px 0;border-radius:8px">
-<br>
-<button onclick="joinRoom()">JOIN ROOM</button>
-</div>
-
-<div id="lobby" style="display:none;text-align:center;padding:20px">
-<h2>ROOM: <span id="roomLabel"></span></h2>
-<h3>RED TEAM vs BLUE TEAM</h3>
-<div id="players"></div>
-<button onclick="startMatch()">START MATCH</button>
-</div>
-
-<div id="battle" style="display:none;position:absolute;inset:0;background:#111">
-
-<video id="camera" autoplay playsinline muted
-style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover"></video>
-
-<div id="gunStage" style="
-position:absolute;left:0;bottom:0;width:100%;height:48%;
-pointer-events:none;z-index:3"></div>
-
-<div style="
-position:absolute;top:env(safe-area-inset-top,12px);
-left:12px;z-index:10;width:190px;
-padding:10px;background:#000a;border-radius:10px">
-
-<div style="display:flex;justify-content:space-between">
-<b>❤️ HP</b><b id="hpNumber">100 / 100</b>
-</div>
-<div style="height:12px;background:#444;margin-top:6px;border-radius:10px;overflow:hidden">
-<div id="hpFill" style="width:100%;height:100%;background:#20d45a"></div>
-</div>
-<div id="teamLabel" style="margin-top:7px">TEAM</div>
-</div>
-
-<div id="crosshair" style="
-position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);
-font-size:35px;color:white;z-index:4;pointer-events:none">＋</div>
-
-<div id="battlePlayers" style="
-position:absolute;top:95px;left:10px;z-index:5;
-font-size:11px;max-width:180px"></div>
-
-<div style="
-position:absolute;bottom:env(safe-area-inset-bottom,12px);
-left:10px;right:10px;z-index:10;
-display:flex;justify-content:space-between;align-items:end">
-
-<div style="display:grid;grid-template-columns:repeat(3,48px);gap:5px">
-<span></span><button onclick="move(0,-5)">▲</button><span></span>
-<button onclick="move(-5,0)">◀</button>
-<button onclick="move(0,5)">▼</button>
-<button onclick="move(5,0)">▶</button>
-</div>
-
-<div style="text-align:right">
-<div id="ammo" style="font-weight:bold;margin-bottom:5px">30 / 90</div>
-<button onclick="fire()">FIRE</button>
-<br>
-<button onclick="reload()">RELOAD</button>
-<button onclick="scope()">AIM</button>
-<br>
-<button onclick="leaveRoom()">EXIT</button>
-</div>
-</div>
-
-</div>
-</div>
-
 <style>
-*{box-sizing:border-box;touch-action:manipulation}
-button{
-background:#c62828;color:white;border:0;border-radius:9px;
-padding:13px 15px;margin:4px;font-weight:bold;font-size:14px
-}
-input{font-size:16px}
-#players div{padding:10px;margin:6px;background:#18212c;border-radius:8px}
+*{box-sizing:border-box}
+body{margin:0;background:#080b10;color:white;font-family:Arial;overflow:hidden}
+#game{position:fixed;inset:0;background:#111}
+#camera{position:absolute;width:100%;height:100%;object-fit:cover}
+#hud{position:absolute;inset:0;pointer-events:none}
+#hp{position:absolute;top:25px;left:15px;width:150px;height:13px;background:#555;border:1px solid white}
+#hpFill{height:100%;width:100%;background:#22dd55}
+#gunStage{position:absolute;right:0;bottom:95px;width:240px;height:230px;z-index:4}
+#gunStage canvas{width:100%;height:100%}
+#joy{position:absolute;bottom:35px;left:25px;width:130px;height:130px;border-radius:50%;border:3px solid #ffffff88;background:#ffffff22;pointer-events:auto;touch-action:none}
+#knob{position:absolute;width:55px;height:55px;border-radius:50%;background:#ddd9;left:35px;top:35px}
+.controls{position:absolute;right:20px;bottom:35px;display:flex;gap:10px;pointer-events:auto}
+button{border:1px solid #ffffff88;border-radius:50%;background:#222b;color:white;width:65px;height:65px;font-weight:bold;touch-action:manipulation}
+#fire{background:#a21c1c;width:80px;height:80px}
+#sprint{position:absolute;left:40px;bottom:180px;pointer-events:auto;border-radius:12px;width:85px;height:45px}
+#status{position:absolute;top:50px;right:15px;font-size:12px}
 </style>
-`;
 
-// ---------- SUPABASE ----------
+<div id="game">
+<video id="camera" autoplay playsinline muted></video>
+<div id="hud">
+<div id="hp"><div id="hpFill"></div></div>
+<div id="status">REAL WAR AR</div>
+<div id="gunStage"></div>
+<div id="joy"><div id="knob"></div></div>
+<button id="sprint">SPRINT</button>
+<div class="controls">
+<button id="aim">AIM</button>
+<button id="reload">RELOAD</button>
+<button id="fire">FIRE</button>
+</div>
+</div>
+</div>`;
 
-async function connect(){
+let hp=100, ammo=30, sprinting=false;
+let joyX=0, joyY=0, moving=false;
+const joy=document.getElementById("joy");
+const knob=document.getElementById("knob");
+
+async function startCamera(){
  try{
-  const {createClient}=await import(
-   "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm"
-  );
-  db=createClient(SUPABASE_URL,SUPABASE_KEY);
-  $("status").textContent="ONLINE";
- }catch(e){
-  $("status").textContent="Connection error: "+e.message;
- }
-}
-
-function getName(){
- playerName=$("name").value.trim();
- if(!playerName){alert("Enter your name");return false}
- return true;
-}
-
-function makeCode(){
- return Math.random().toString(36).substring(2,8).toUpperCase();
-}
-
-// ---------- ROOMS ----------
-
-async function createRoom(){
- if(!db||!getName())return;
- roomCode=makeCode();
- myTeam="RED";
-
- const {error}=await db.from("game_rooms").insert({
-  room_code:roomCode,host_id:playerId,max_players:10
- });
-
- if(error){alert(error.message);return}
- await enterRoom();
-}
-
-async function joinRoom(){
- if(!db||!getName())return;
- roomCode=$("room").value.trim().toUpperCase();
-
- if(!roomCode){alert("Enter room ID");return}
-
- const {data:room,error}=await db.from("game_rooms")
-  .select("*").eq("room_code",roomCode).maybeSingle();
-
- if(error||!room){alert("Room not found");return}
-
- const {data:existing,error:listError}=await db.from("game_players")
-  .select("id,team").eq("room_code",roomCode);
-
- if(listError){alert(listError.message);return}
- if(existing.length>=10){alert("Room full");return}
-
- const red=existing.filter(p=>p.team==="RED").length;
- const blue=existing.filter(p=>p.team==="BLUE").length;
-
- if(red>=5&&blue>=5){alert("Teams full");return}
- myTeam=red<=blue&&red<5?"RED":"BLUE";
-
- await enterRoom();
-}
-
-async function enterRoom(){
- const {error}=await db.from("game_players").insert({
-  id:playerId,room_code:roomCode,player_name:playerName,
-  team:myTeam,x:myX,y:myY
- });
-
- if(error){alert(error.message);return}
-
- $("menu").style.display="none";
- $("lobby").style.display="block";
- $("roomLabel").textContent=roomCode;
-
- channel=db.channel("room-"+roomCode)
-  .on("postgres_changes",{
-   event:"*",schema:"public",table:"game_players",
-   filter:"room_code=eq."+roomCode
-  },refreshPlayers).subscribe();
-
- await refreshPlayers();
-}
-
-async function refreshPlayers(){
- if(!db||!roomCode)return;
-
- const {data,error}=await db.from("game_players")
-  .select("*").eq("room_code",roomCode);
-
- if(error)return;
-
- $("players").innerHTML=data.map(p=>`
-  <div style="border-left:5px solid ${
-   p.team==="RED"?"#ef4444":"#3b82f6"
-  }">${escapeText(p.player_name)} - ${p.team}
-  ${p.id===playerId?"(YOU)":""}</div>
- `).join("");
-
- if($("battlePlayers")){
-  $("battlePlayers").innerHTML=data.map(p=>`
-   <div style="color:${p.team==="RED"?"#ff7777":"#77aaff"}">
-   ${escapeText(p.player_name)}: ${Math.round(p.x)},${Math.round(p.y)}
-   </div>
-  `).join("");
- }
-}
-
-function escapeText(v){
- return String(v).replace(/[&<>"']/g,c=>({
-  "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"
- })[c]);
-}
-
-// ---------- FULL SCREEN ----------
-
-async function goFullscreen(){
- try{
-  if(!document.fullscreenElement&&document.documentElement.requestFullscreen){
-   await document.documentElement.requestFullscreen();
-  }
- }catch(e){
-  console.log("Browser fullscreen not available");
- }
-}
-
-// ---------- CAMERA ----------
-
-async function startMatch(){
- $("lobby").style.display="none";
- $("battle").style.display="block";
- $("teamLabel").textContent="TEAM: "+myTeam;
-
- await goFullscreen();
-
- try{
-  cameraStream=await navigator.mediaDevices.getUserMedia({
+  const stream=await navigator.mediaDevices.getUserMedia({
    video:{facingMode:"environment"},audio:false
   });
-  $("camera").srcObject=cameraStream;
- }catch(e){
-  alert("Allow camera permission. Camera mode unavailable.");
- }
-
- await create3Dgun();
- await refreshPlayers();
+  document.getElementById("camera").srcObject=stream;
+ }catch(e){console.log("Camera permission required",e)}
 }
+startCamera();
 
-// ---------- 3D GUN ----------
-
-async function create3Dgun(){
- if(renderer)return;
-
- try{
-  const THREE=await import(
-   "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js"
-  );
-
-  const stage=$("gunStage");
-  gunScene=new THREE.Scene();
-
-  gunCamera=new THREE.PerspectiveCamera(
-   45,stage.clientWidth/stage.clientHeight,0.1,100
-  );
-  gunCamera.position.set(0,0,0);
-
-  renderer=new THREE.WebGLRenderer({alpha:true,antialias:true});
-  renderer.setPixelRatio(Math.min(devicePixelRatio,2));
-  renderer.setSize(stage.clientWidth,stage.clientHeight);
-  stage.appendChild(renderer.domElement);
-  renderer.domElement.style.cssText="width:100%;height:100%";
-
-  gunScene.add(new THREE.HemisphereLight(0xffffff,0x222222,2));
-
-  const light=new THREE.DirectionalLight(0xffffff,3);
-  light.position.set(2,3,4);
-  gunScene.add(light);
-
-  const gun=new THREE.Group();
-
-  const black=new THREE.MeshStandardMaterial({
-   color:0x17191d,metalness:0.75,roughness:0.3
-  });
-  const dark=new THREE.MeshStandardMaterial({
-   color:0x08090b,metalness:0.5,roughness:0.5
-  });
-
-  function box(w,h,d,x,y,z,mat=black){
-   const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat);
-   m.position.set(x,y,z);
-   gun.add(m);
-  }
-
-  box(0.30,0.20,0.75,0,0,0);
-  box(0.10,0.12,0.48,0,0.03,0.60,dark);
-  box(0.18,0.18,0.10,0,0.03,0.86);
-  box(0.16,0.38,0.20,0,-0.27,0.05,dark);
-  box(0.13,0.35,0.16,0.04,-0.26,0.34);
-  box(0.12,0.055,0.75,0,0.14,0);
-  box(0.23,0.16,0.38,0,0,-0.40,dark);
-
-  const barrel=new THREE.Mesh(
-   new THREE.CylinderGeometry(0.035,0.035,0.65,16),dark
-  );
-  barrel.rotation.x=Math.PI/2;
-  barrel.position.set(0,0.015,-0.65);
-  gun.add(barrel);
-
-  gun.position.set(0.40,-0.42,-1.5);
-  gun.rotation.y=-0.12;
-  gun.rotation.x=-0.08;
-  gunScene.add(gun);
-
-  function animate(){
-   if(!renderer)return;
-   requestAnimationFrame(animate);
-   renderer.render(gunScene,gunCamera);
-  }
-  animate();
-
-  window.addEventListener("resize",resizeGun);
- }catch(e){
-  console.log("3D error",e);
-  alert("3D gun failed to load: "+e.message);
- }
+function updateJoystick(e){
+ const r=joy.getBoundingClientRect();
+ const cx=r.left+r.width/2, cy=r.top+r.height/2;
+ let dx=e.clientX-cx,dy=e.clientY-cy;
+ const max=42,len=Math.hypot(dx,dy);
+ if(len>max){dx=dx/len*max;dy=dy/len*max}
+ joyX=dx/max;joyY=dy/max;
+ knob.style.transform=`translate(${dx}px,${dy}px)`;
+ moving=Math.hypot(joyX,joyY)>.15;
 }
-
-function resizeGun(){
- if(!renderer||!gunCamera)return;
- const stage=$("gunStage");
- gunCamera.aspect=stage.clientWidth/stage.clientHeight;
- gunCamera.updateProjectionMatrix();
- renderer.setSize(stage.clientWidth,stage.clientHeight);
+joy.addEventListener("pointerdown",e=>{
+ joy.setPointerCapture(e.pointerId);
+ updateJoystick(e);
+});
+joy.addEventListener("pointermove",e=>{
+ if(e.buttons)updateJoystick(e);
+});
+function stopMove(){
+ joyX=0;joyY=0;moving=false;
+ knob.style.transform="translate(0,0)";
 }
+joy.addEventListener("pointerup",stopMove);
+joy.addEventListener("pointercancel",stopMove);
 
-// ---------- MOVEMENT ----------
+document.getElementById("sprint").onclick=()=>{
+ sprinting=!sprinting;
+ document.getElementById("sprint").style.background=
+ sprinting?"#167b35":"#222b";
+};
 
-async function move(dx,dy){
- myX=Math.max(0,Math.min(100,myX+dx));
- myY=Math.max(0,Math.min(100,myY+dy));
-
- if(!db||!roomCode)return;
-
- await db.from("game_players").update({x:myX,y:myY})
-  .eq("id",playerId).eq("room_code",roomCode);
-
- await refreshPlayers();
-}
-
-// ---------- WEAPONS ----------
-
-function fire(){
- if(ammo<=0){alert("Reload!");return}
+document.getElementById("fire").onclick=()=>{
+ if(ammo<=0)return;
  ammo--;
- $("ammo").textContent="AMMO: "+ammo+" / 90";
-}
-
-function reload(){
+ document.getElementById("fire").textContent=ammo;
+};
+document.getElementById("reload").onclick=()=>{
  ammo=30;
- $("ammo").textContent="AMMO: 30 / 90";
-}
+ document.getElementById("fire").textContent="FIRE";
+};
+document.getElementById("aim").onclick=()=>{
+ const video=document.getElementById("camera");
+ video.style.transform=video.style.transform==="scale(1.5)"?"scale(1)":"scale(1.5)";
+};
 
-function scope(){
- scopeOn=!scopeOn;
- $("camera").style.transform=scopeOn?"scale(1.5)":"scale(1)";
- $("crosshair").style.fontSize=scopeOn?"55px":"35px";
-}
+// 3D gun
+async function create3Dgun(){
+ const THREE=await import(
+  "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js"
+ );
+ const stage=document.getElementById("gunStage");
+ const scene=new THREE.Scene();
+ const camera=new THREE.PerspectiveCamera(45,1,.1,100);
+ camera.position.set(0,0,5);
+ const renderer=new THREE.WebGLRenderer({alpha:true,antialias:true});
+ renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+ renderer.setSize(stage.clientWidth,stage.clientHeight);
+ stage.innerHTML="";
+ stage.appendChild(renderer.domElement);
+ scene.add(new THREE.HemisphereLight(0xffffff,0x333333,2));
 
-// ---------- HEALTH ----------
-
-function updateHealth(){
- $("hpFill").style.width=playerHP+"%";
- $("hpFill").style.background=
-  playerHP>50?"#20d45a":playerHP>25?"#ffb020":"#ff2222";
- $("hpNumber").textContent=playerHP+" / 100";
-}
-
-function takeDamage(amount=10){
- playerHP=Math.max(0,playerHP-amount);
- updateHealth();
- if(playerHP===0)alert("YOU ARE ELIMINATED!");
-}
-
-function healPlayer(amount=20){
- playerHP=Math.min(100,playerHP+amount);
- updateHealth();
-}
-
-window.takeDamage=takeDamage;
-window.healPlayer=healPlayer;
-
-// ---------- EXIT ----------
-
-async function leaveRoom(){
- if(cameraStream){
-  cameraStream.getTracks().forEach(t=>t.stop());
-  cameraStream=null;
+ const gun=new THREE.Group();
+ const black=new THREE.MeshStandardMaterial({color:0x20252b,metalness:.7,roughness:.3});
+ const dark=new THREE.MeshStandardMaterial({color:0x090b0e,metalness:.4,roughness:.5});
+ function part(w,h,d,x,y,z,mat=black){
+  const mesh=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat);
+  mesh.position.set(x,y,z);gun.add(mesh);
  }
-
- if(channel){
-  await db.removeChannel(channel);
-  channel=null;
+ part(1.5,.32,.35,0,0,0);
+ part(1.7,.12,.12,.95,.04,0,dark);
+ part(.7,.25,.3,-.9,-.05,0,dark);
+ part(.35,.65,.3,.1,-.43,0,dark);
+ part(.3,.45,.3,-.3,-.35,0,black);
+ part(.8,.09,.09,.1,.2,0,dark);
+ part(.12,.2,.12,.3,.35,0,dark);
+ part(.12,.2,.12,-.3,.35,0,dark);
+ scene.add(gun);
+ gun.rotation.set(-.1,-.18,-.12);
+ gun.position.set(.25,-.25,0);
+ function animate(){
+  requestAnimationFrame(animate);
+  gun.position.y=-.25+(moving?Math.sin(Date.now()*.012)*.025:0);
+  renderer.render(scene,camera);
  }
-
- if(db&&roomCode){
-  await db.from("game_players").delete()
-   .eq("id",playerId).eq("room_code",roomCode);
- }
-
- if(renderer){
-  renderer.dispose();
-  renderer.domElement.remove();
-  renderer=null;
- }
-
- roomCode="";
- $("battle").style.display="none";
- $("lobby").style.display="none";
- $("menu").style.display="block";
- $("status").textContent="You left the room";
-
- if(document.fullscreenElement){
-  try{await document.exitFullscreen()}catch(e){}
- }
+ animate();
 }
+create3Dgun().catch(console.error);
 
-window.createRoom=createRoom;
-window.joinRoom=joinRoom;
-window.startMatch=startMatch;
-window.move=move;
-window.fire=fire;
-window.reload=reload;
-window.scope=scope;
-window.leaveRoom=leaveRoom;
-
-connect();
+window.addEventListener("resize",()=>{
+ const stage=document.getElementById("gunStage");
+ const canvas=stage.querySelector("canvas");
+ if(canvas)canvas.style.width="100%";
+});
