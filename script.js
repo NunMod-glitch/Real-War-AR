@@ -3,436 +3,307 @@ const SUPABASE_URL = "https://fsaqbvqpahlizpmzkkvk.supabase.co";
 const SUPABASE_KEY = "sb_publishable_eGDapwen3moVtOmJDvT4zg_JdL2urr9";
 
 let db;
-let cameraStream = null;
-let currentRoom = null;
+let roomCode = "";
+let playerId = crypto.randomUUID();
 let playerName = "";
-let ammo = 30;
-let reloading = false;
+let myTeam = "";
+let myX = 50;
+let myY = 50;
 let channel = null;
+let cameraStream = null;
+let moveTimer = null;
 
-const MAX_AMMO = 30;
+document.body.innerHTML = `
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<div id="game" style="background:#090d13;color:white;min-height:100vh;padding:18px;font-family:Arial;text-align:center">
+<h1 style="color:#e63946">REAL WAR AR</h1>
+<p>WORLDWIDE MULTIPLAYER</p>
+<div id="status">Connecting...</div>
+<div id="menu">
+<input id="name" placeholder="Your player name" maxlength="16"
+style="padding:14px;width:85%;margin:10px;border-radius:8px">
+<br>
+<button onclick="createRoom()">CREATE ROOM</button>
+<br>
+<input id="room" placeholder="Enter room ID"
+style="padding:14px;width:85%;margin:10px;border-radius:8px">
+<br>
+<button onclick="joinRoom()">JOIN ROOM</button>
+</div>
+<div id="lobby" style="display:none">
+<h2>ROOM: <span id="roomLabel"></span></h2>
+<h3>RED TEAM vs BLUE TEAM</h3>
+<div id="players"></div>
+<button onclick="startMatch()">START MATCH</button>
+</div>
+<div id="battle" style="display:none">
+<video id="camera" autoplay playsinline muted
+style="width:100%;height:48vh;object-fit:cover;background:#222;border-radius:12px"></video>
+<div style="font-size:24px;margin:8px">＋</div>
+<div id="battlePlayers"></div>
+<div style="display:flex;justify-content:space-around;gap:8px">
+<button onclick="move(-5,0)">◀</button>
+<button onclick="move(0,-5)">▲</button>
+<button onclick="move(0,5)">▼</button>
+<button onclick="move(5,0)">▶</button>
+</div>
+<div style="margin:15px">
+<button onclick="fire()">FIRE</button>
+<button onclick="reload()">RELOAD</button>
+<button onclick="scope()">SCOPE</button>
+</div>
+<div id="ammo">AMMO: 30 / 90</div>
+<button onclick="leaveRoom()">LEAVE MATCH</button>
+</div>
+</div>
+<style>
+button{background:#c62828;color:white;border:0;border-radius:9px;padding:14px 20px;margin:7px;font-weight:bold}
+input{box-sizing:border-box}
+#players div,#battlePlayers div{padding:10px;margin:6px;background:#18212c;border-radius:8px}
+</style>
+`;
 
-// SUPABASE
-async function database() {
-  if (db) return db;
-  const { createClient } = await import(
-    "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm"
-  );
-  db = createClient(SUPABASE_URL, SUPABASE_KEY);
-  return db;
-}
+const $ = id => document.getElementById(id);
 
-// STYLES
-function styles() {
-  if (document.getElementById("rw-style")) return;
-
-  const style = document.createElement("style");
-  style.id = "rw-style";
-  style.textContent = `
-    #rw-app {
-      position:fixed;inset:0;z-index:99999;overflow:auto;
-      background:#101820;color:white;font-family:Arial;
-    }
-    .rw-panel {
-      background:#1b2b37;border:1px solid #607080;
-      border-radius:12px;padding:16px;margin:15px auto;
-      max-width:500px;
-    }
-    .rw-btn {
-      padding:15px;margin:5px;border-radius:10px;
-      background:#263c50;color:white;border:1px solid #8296a5;
-      font-size:15px;font-weight:bold;
-    }
-    .rw-green {background:#176b48}
-    .rw-input {
-      width:100%;box-sizing:border-box;padding:14px;
-      margin:7px 0;background:#0b151d;color:white;
-      border:1px solid #667788;border-radius:8px;font-size:16px;
-    }
-    #rw-camera {
-      position:absolute;width:100%;height:100%;object-fit:cover;
-    }
-    #rw-hud {position:absolute;inset:0;pointer-events:none}
-    #rw-top {
-      position:absolute;top:20px;left:15px;right:15px;
-      display:flex;justify-content:space-between;
-      text-shadow:0 2px 5px black;font-weight:bold;
-    }
-    #rw-cross {
-      position:absolute;top:43%;left:50%;
-      transform:translate(-50%,-50%);
-      color:#baffd7;font-size:35px;
-    }
-    #rw-gun {
-      position:absolute;bottom:110px;left:50%;
-      transform:translateX(-50%);width:240px;
-    }
-    #rw-controls {
-      position:absolute;bottom:15px;left:10px;right:10px;
-      display:flex;justify-content:space-between;
-      align-items:end;pointer-events:auto;
-    }
-    #rw-fire {
-      width:90px;height:80px;border-radius:50%;
-      background:#a92828;font-size:18px;
-    }
-    #rw-message {
-      position:absolute;top:25%;left:50%;
-      transform:translateX(-50%);font-weight:bold;color:#ffe58b;
-    }
-  `;
-  document.head.appendChild(style);
-}
-
-// MAIN MENU
-function playGame() {
-  openLobby();
-}
-
-function multiplayer() {
-  openLobby();
-}
-
-function weapons() {
-  openLobby();
-}
-
-function settings() {
-  alert("REAL WAR AR SETTINGS");
-}
-
-function openLobby() {
-  styles();
-  document.getElementById("rw-app")?.remove();
-
-  const app = document.createElement("div");
-  app.id = "rw-app";
-
-  app.innerHTML = `
-    <div style="padding:20px;text-align:center">
-      <h1 style="color:#baffd7;letter-spacing:3px">REAL WAR AR</h1>
-      <p>TACTICAL BATTLE LOBBY</p>
-
-      <div class="rw-panel" style="height:150px">
-        <div style="font-size:70px">🔫</div>
-        <b>COMPACT SMG</b>
-        <p>WEAPON PREVIEW</p>
-      </div>
-
-      <p>TEAM BATTLE · 5 VS 5 · 10 PLAYERS</p>
-
-      <div class="rw-panel">
-        <h2>MULTIPLAYER</h2>
-        <input id="rw-name" class="rw-input"
-          placeholder="Your player name" maxlength="20">
-
-        <button class="rw-btn rw-green"
-          style="width:100%" onclick="createLobby()">
-          CREATE LOBBY
-        </button>
-
-        <input id="rw-room" class="rw-input"
-          placeholder="Enter room ID">
-
-        <button class="rw-btn"
-          style="width:100%" onclick="joinLobby()">
-          JOIN LOBBY
-        </button>
-
-        <div id="rw-status"></div>
-        <div id="rw-players"></div>
-      </div>
-
-      <button class="rw-btn rw-green"
-        style="width:100%" onclick="startMatch()">
-        PLAY GAME
-      </button>
-    </div>
-  `;
-
-  document.body.appendChild(app);
-}
-
-// CREATE ROOM
-async function createLobby() {
-  const name = document.getElementById("rw-name").value.trim();
-  if (!name) return alert("Enter your player name.");
-
+async function connect() {
   try {
-    const client = await database();
-    const code = Math.random().toString(36)
-      .slice(2,8).toUpperCase();
-
-    const { error } = await client.from("game_rooms").insert({
-      room_code:code,
-      host_id:name,
-      max_players:10
-    });
-
-    if (error) throw error;
-
-    playerName = name;
-    currentRoom = code;
-
-    await enterRoom(code,name);
-    alert("LOBBY CREATED!\nROOM ID: " + code);
-
-  } catch (e) {
-    alert("CREATE ROOM ERROR: " + e.message);
+    const { createClient } = await import(
+      "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm"
+    );
+    db = createClient(SUPABASE_URL, SUPABASE_KEY);
+    $("status").textContent = "ONLINE - Ready to play";
+  } catch (error) {
+    $("status").textContent = "Connection failed: " + error.message;
   }
 }
 
-// JOIN ROOM
-async function joinLobby() {
-  const name = document.getElementById("rw-name").value.trim();
-  const code = document.getElementById("rw-room").value
-    .trim().toUpperCase();
-
-  if (!name || !code) {
-    return alert("Enter your name and room ID.");
+function getName() {
+  playerName = $("name").value.trim();
+  if (!playerName) {
+    alert("Enter your player name first!");
+    return false;
   }
-
-  try {
-    playerName = name;
-    currentRoom = code;
-    await enterRoom(code,name);
-    alert("JOINED ROOM: " + code);
-  } catch (e) {
-    alert("JOIN ERROR: " + e.message);
-  }
+  return true;
 }
 
-// ENTER ROOM
-async function enterRoom(code,name) {
-  const client = await database();
+function makeCode() {
+  return Math.random().toString(36).substring(2, 8).toUpperCase();
+}
 
-  const { data:room,error:roomError } = await client
-    .from("game_rooms").select("*")
-    .eq("room_code",code).single();
+async function createRoom() {
+  if (!db || !getName()) return;
 
-  if (roomError || !room) throw new Error("Room not found.");
+  roomCode = makeCode();
+  myTeam = "RED";
 
-  const { count,error:countError } = await client
-    .from("game_players")
-    .select("*",{count:"exact",head:true})
-    .eq("room_code",code);
-
-  if (countError) throw countError;
-  if (count >= 10) throw new Error("Room is full.");
-
-  const team = count < 5 ? "RED" : "BLUE";
-
-  const { error } = await client.from("game_players").insert({
-    room_code:code,
-    player_name:name,
-    team:team
+  const { error } = await db.from("game_rooms").insert({
+    room_code: roomCode,
+    host_id: playerId,
+    max_players: 10
   });
 
-  if (error) throw error;
-
-  await refreshPlayers();
-
-  if (channel) await client.removeChannel(channel);
-
-  channel = client.channel("rw-" + code)
-    .on("postgres_changes",{
-      event:"*",
-      schema:"public",
-      table:"game_players",
-      filter:"room_code=eq." + code
-    },refreshPlayers)
-    .subscribe();
-}
-
-// PLAYER LIST
-async function refreshPlayers() {
-  if (!currentRoom) return;
-
-  const client = await database();
-  const { data,error } = await client
-    .from("game_players")
-    .select("player_name,team")
-    .eq("room_code",currentRoom);
-
   if (error) {
-    console.error(error);
+    alert("Room error: " + error.message);
     return;
   }
 
-  const status = document.getElementById("rw-status");
-  const list = document.getElementById("rw-players");
-
-  if (status) {
-    status.innerHTML =
-      "<h3>ROOM ID: " + currentRoom +
-      "</h3><p>PLAYERS: " + data.length + "/10</p>";
-  }
-
-  if (list) {
-    list.innerHTML = "<h3>PLAYERS</h3>";
-    data.forEach(p => {
-      const row = document.createElement("p");
-      row.textContent = p.player_name + " - " + p.team;
-      row.style.color = p.team === "RED" ? "#ff7777" : "#78baff";
-      list.appendChild(row);
-    });
-  }
+  await enterRoom();
 }
 
-// START GAME
-async function startMatch() {
-  styles();
-  document.getElementById("rw-app")?.remove();
+async function joinRoom() {
+  if (!db || !getName()) return;
 
-  const app = document.createElement("div");
-  app.id = "rw-app";
-  app.innerHTML = `
-    <video id="rw-camera" autoplay playsinline muted></video>
-    <div id="rw-hud">
-      <div id="rw-top">
-        <span>REAL WAR AR</span>
-        <span id="rw-ammo">AMMO: 30/30</span>
-      </div>
-      <div id="rw-cross">+</div>
-      <div id="rw-message"></div>
+  roomCode = $("room").value.trim().toUpperCase();
+  if (!roomCode) {
+    alert("Enter a room ID");
+    return;
+  }
 
-      <div id="rw-gun">
-        <svg viewBox="0 0 300 120" width="100%">
-          <path d="M15 40 L70 40 L85 25 L210 25 L235 42 L280 42 L280 60 L210 60 L190 75 L85 75 L70 60 L15 60Z"
-            fill="#34383e" stroke="#111" stroke-width="5"/>
-          <path d="M120 75 L160 75 L170 115 L135 115Z"
-            fill="#22282e" stroke="#111" stroke-width="4"/>
-          <path d="M185 75 L220 75 L220 115 L190 115Z"
-            fill="#555b60" stroke="#111" stroke-width="4"/>
-          <path d="M90 25 L90 12 L190 12 L190 25"
-            fill="#22282e" stroke="#111" stroke-width="4"/>
-        </svg>
-      </div>
+  const { data: room, error } = await db
+    .from("game_rooms")
+    .select("*")
+    .eq("room_code", roomCode)
+    .maybeSingle();
 
-      <button class="rw-btn" style="position:absolute;top:65px;right:10px;pointer-events:auto"
-        onclick="exitMatch()">EXIT</button>
+  if (error || !room) {
+    alert("Room not found");
+    return;
+  }
 
-      <div id="rw-controls">
-        <div>
-          <button class="rw-btn" onclick="toggleAim()">AIM</button>
-          <br>
-          <button class="rw-btn" onclick="toggleScope()">SCOPE</button>
-        </div>
-        <div>
-          <button class="rw-btn" onclick="reloadGun()">RELOAD</button>
-          <br>
-          <button class="rw-btn" id="rw-fire" onclick="fireGun()">FIRE</button>
-        </div>
-      </div>
+  const { data: existing, error: listError } = await db
+    .from("game_players")
+    .select("id,team")
+    .eq("room_code", roomCode);
+
+  if (listError) {
+    alert(listError.message);
+    return;
+  }
+
+  if (existing.length >= 10) {
+    alert("Room is full!");
+    return;
+  }
+
+  const redCount = existing.filter(p => p.team === "RED").length;
+  const blueCount = existing.filter(p => p.team === "BLUE").length;
+
+  if (redCount >= 5 && blueCount >= 5) {
+    alert("Both teams are full!");
+    return;
+  }
+
+  myTeam = redCount <= blueCount && redCount < 5 ? "RED" : "BLUE";
+
+  await enterRoom();
+}
+
+async function enterRoom() {
+  const { error } = await db.from("game_players").insert({
+    id: playerId,
+    room_code: roomCode,
+    player_name: playerName,
+    team: myTeam,
+    x: myX,
+    y: myY
+  });
+
+  if (error) {
+    alert("Could not join: " + error.message);
+    return;
+  }
+
+  $("menu").style.display = "none";
+  $("lobby").style.display = "block";
+  $("roomLabel").textContent = roomCode;
+
+  channel = db.channel("room-" + roomCode)
+    .on("postgres_changes", {
+      event: "*",
+      schema: "public",
+      table: "game_players",
+      filter: "room_code=eq." + roomCode
+    }, refreshPlayers)
+    .subscribe();
+
+  await refreshPlayers();
+}
+
+async function refreshPlayers() {
+  if (!db || !roomCode) return;
+
+  const { data, error } = await db
+    .from("game_players")
+    .select("*")
+    .eq("room_code", roomCode);
+
+  if (error) return;
+
+  $("players").innerHTML = data.map(p => `
+    <div style="border-left:5px solid ${p.team === "RED" ? "#ef4444" : "#3b82f6"}">
+      ${escapeText(p.player_name)}
+      - ${p.team}
+      ${p.id === playerId ? "(YOU)" : ""}
     </div>
-  `;
-  document.body.appendChild(app);
+  `).join("");
 
-  ammo = MAX_AMMO;
-  reloading = false;
-  updateAmmo();
+  $("battlePlayers").innerHTML = data.map(p => `
+    <div style="color:${p.team === "RED" ? "#ff7777" : "#77aaff"}">
+      ${escapeText(p.player_name)} (${p.team})
+      - Position: ${Math.round(p.x)}, ${Math.round(p.y)}
+    </div>
+  `).join("");
+}
+
+function escapeText(value) {
+  return String(value).replace(/[&<>"']/g, c => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;",
+    '"': "&quot;", "'": "&#39;"
+  })[c]);
+}
+
+async function startMatch() {
+  $("lobby").style.display = "none";
+  $("battle").style.display = "block";
 
   try {
     cameraStream = await navigator.mediaDevices.getUserMedia({
-      video:{facingMode:"environment"},
-      audio:false
+      video: { facingMode: "environment" },
+      audio: false
     });
-    document.getElementById("rw-camera").srcObject = cameraStream;
-  } catch(e) {
-    message("CAMERA PERMISSION NEEDED");
+    $("camera").srcObject = cameraStream;
+  } catch (error) {
+    alert("Camera permission needed. You can still test the room.");
   }
 }
 
-// FIRE
-function fireGun() {
-  if (reloading) return;
-  if (ammo <= 0) return message("RELOAD!");
+async function move(dx, dy) {
+  myX = Math.max(0, Math.min(100, myX + dx));
+  myY = Math.max(0, Math.min(100, myY + dy));
 
+  if (!db || !roomCode) return;
+
+  await db.from("game_players")
+    .update({ x: myX, y: myY })
+    .eq("id", playerId)
+    .eq("room_code", roomCode);
+
+  await refreshPlayers();
+}
+
+let ammo = 30;
+function fire() {
+  if (ammo <= 0) {
+    alert("Reload!");
+    return;
+  }
   ammo--;
-  updateAmmo();
-  message("FIRE!");
-
-  const gun = document.getElementById("rw-gun");
-  if (gun) {
-    gun.style.bottom = "95px";
-    setTimeout(() => {
-      if (gun) gun.style.bottom = "110px";
-    },100);
-  }
+  $("ammo").textContent = "AMMO: " + ammo + " / 90";
 }
 
-// RELOAD
-function reloadGun() {
-  if (reloading || ammo === MAX_AMMO) return;
-
-  reloading = true;
-  message("RELOADING...");
-
-  setTimeout(() => {
-    ammo = MAX_AMMO;
-    reloading = false;
-    updateAmmo();
-    message("READY!");
-  },1500);
+function reload() {
+  ammo = 30;
+  $("ammo").textContent = "AMMO: 30 / 90";
 }
 
-function updateAmmo() {
-  const el = document.getElementById("rw-ammo");
-  if (el) el.textContent = "AMMO: " + ammo + "/" + MAX_AMMO;
+function scope() {
+  $("camera").style.transform =
+    $("camera").style.transform === "scale(1.5)"
+      ? "scale(1)" : "scale(1.5)";
 }
 
-function message(text) {
-  const el = document.getElementById("rw-message");
-  if (!el) return;
-  el.textContent = text;
-  setTimeout(() => {
-    if (el) el.textContent = "";
-  },1000);
-}
-
-function toggleAim() {
-  const cross = document.getElementById("rw-cross");
-  if (cross) {
-    cross.style.fontSize =
-      cross.style.fontSize === "60px" ? "35px" : "60px";
-  }
-}
-
-function toggleScope() {
-  const cross = document.getElementById("rw-cross");
-  if (cross) {
-    cross.style.color =
-      cross.style.color === "yellow" ? "#baffd7" : "yellow";
-  }
-}
-
-// EXIT
-async function exitMatch() {
+async function leaveRoom() {
   if (cameraStream) {
-    cameraStream.getTracks().forEach(t => t.stop());
+    cameraStream.getTracks().forEach(track => track.stop());
     cameraStream = null;
   }
 
-  if (db && channel) {
+  if (channel) {
     await db.removeChannel(channel);
     channel = null;
   }
 
-  openLobby();
+  if (db && roomCode) {
+    await db.from("game_players")
+      .delete()
+      .eq("id", playerId)
+      .eq("room_code", roomCode);
+  }
+
+  roomCode = "";
+  $("battle").style.display = "none";
+  $("lobby").style.display = "none";
+  $("menu").style.display = "block";
+  $("status").textContent = "You left the room";
 }
 
-// BUTTON CONNECTIONS
-window.playGame = playGame;
-window.multiplayer = multiplayer;
-window.weapons = weapons;
-window.settings = settings;
-window.openLobby = openLobby;
-window.createLobby = createLobby;
-window.joinLobby = joinLobby;
+window.createRoom = createRoom;
+window.joinRoom = joinRoom;
 window.startMatch = startMatch;
-window.fireGun = fireGun;
-window.reloadGun = reloadGun;
-window.toggleAim = toggleAim;
-window.toggleScope = toggleScope;
-window.exitMatch = exitMatch;
-d
+window.move = move;
+window.fire = fire;
+window.reload = reload;
+window.scope = scope;
+window.leaveRoom = leaveRoom;
+
+connect();
