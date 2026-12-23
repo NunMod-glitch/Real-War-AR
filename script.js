@@ -1,140 +1,178 @@
 
-let cameraStream = null;
-let selectedGun = "LASER RIFLE";
+let THREE;
+let renderer, scene, camera, gun, animation;
+let selectedGun = "ASSAULT RIFLE";
 
-const guns = ["LASER RIFLE", "SNIPER", "LASER SMG"];
+const weapons = ["ASSAULT RIFLE", "SNIPER RIFLE", "LASER SMG"];
 
-function openLobby() {
+async function openLobby() {
   document.getElementById("lobby")?.remove();
 
   const lobby = document.createElement("div");
   lobby.id = "lobby";
   lobby.style.cssText = `
     position:fixed;inset:0;z-index:9999;
-    background:linear-gradient(#101b19dd,#080e0ddd),
-    url('https://images.unsplash.com/photo-1519608487953-e999c86e7455') center/cover;
-    color:white;font-family:Arial;text-align:center;
-    padding:25px;box-sizing:border-box;overflow:auto;
+    overflow:auto;padding:20px;box-sizing:border-box;
+    background:linear-gradient(#101a17dd,#050807),
+    url("https://images.unsplash.com/photo-1519608487953-e999c86e7455")
+    center/cover;color:white;font-family:Arial;text-align:center;
   `;
 
   lobby.innerHTML = `
-    <h1>REAL WAR AR</h1>
-    <p>TACTICAL AR BATTLE</p>
-    <h3>PLAYER LOBBY</h3>
-    <div style="padding:15px;background:#26352dcc;border-radius:12px">
-      PLAYER 01<br>LEVEL 1<br>READY
-    </div>
+    <h1 style="color:#c8e5a5;letter-spacing:4px">REAL WAR AR</h1>
+    <p>3D TACTICAL BATTLE LOBBY</p>
 
-    <h3>SELECT YOUR GUN</h3>
-    <div id="gunList"></div>
+    <div id="gun3D" style="
+      height:300px;width:100%;max-width:600px;
+      margin:20px auto;background:#17231c;
+      border:1px solid #81956c;border-radius:14px;
+      overflow:hidden"></div>
 
-    <div id="gunPreview" style="
-      margin:20px auto;padding:25px;
-      background:#26352d;border-radius:12px;
-    ">
-      <div style="font-size:65px">🔫</div>
-      <h3 id="gunName">LASER RIFLE</h3>
-    </div>
+    <h2>WEAPON ARMORY</h2>
+    <div id="weaponButtons"></div>
+    <h3 id="selectedGun">ASSAULT RIFLE</h3>
 
-    <p>GAME MODE: TEAM BATTLE</p>
-    <p>PLAYERS: 10 | 5 VS 5</p>
+    <p>TEAM BATTLE · 5 VS 5 · 10 PLAYERS</p>
 
     <button id="startMatch" style="
-      width:100%;padding:18px;background:#536b37;
-      color:white;font-size:20px;border:0;border-radius:8px">
+      width:100%;max-width:400px;padding:18px;
+      background:#536f39;color:white;border:1px solid #c7e5a1;
+      border-radius:8px;font-size:19px;font-weight:bold">
       START MATCH
     </button>
   `;
 
   document.body.appendChild(lobby);
 
-  const list = document.getElementById("gunList");
-
-  guns.forEach(gun => {
+  weapons.forEach(name => {
     const button = document.createElement("button");
-    button.textContent = gun;
+    button.textContent = name;
     button.style.cssText =
-      "padding:12px;margin:5px;background:#354638;color:white;border:1px solid #9aaa80;border-radius:7px";
+      "padding:13px;margin:5px;background:#293a2d;color:white;border:1px solid #849b6d;border-radius:7px";
 
     button.onclick = () => {
-      selectedGun = gun;
-      document.getElementById("gunName").textContent = gun;
+      selectedGun = name;
+      document.getElementById("selectedGun").textContent = name;
+      buildGun();
     };
 
-    list.appendChild(button);
+    document.getElementById("weaponButtons").appendChild(button);
   });
 
   document.getElementById("startMatch").onclick = startMatch;
+
+  await create3D();
 }
 
-async function startMatch() {
+async function create3D() {
   try {
-    cameraStream = await navigator.mediaDevices.getUserMedia({
-      video: { facingMode: "environment" },
-      audio: false
-    });
+    THREE = await import(
+      "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"
+    );
 
-    document.getElementById("lobby")?.remove();
+    const holder = document.getElementById("gun3D");
+    if (!holder) return;
 
-    const game = document.createElement("div");
-    game.id = "game";
-    game.style.cssText =
-      "position:fixed;inset:0;z-index:9999;background:black";
+    if (animation) cancelAnimationFrame(animation);
+    if (renderer) {
+      renderer.dispose();
+      renderer.domElement.remove();
+    }
 
-    game.innerHTML = `
-      <video id="camera" autoplay playsinline
-        style="width:100%;height:100%;object-fit:cover"></video>
+    scene = new THREE.Scene();
+    scene.background = new THREE.Color("#17231c");
 
-      <div style="position:absolute;top:20px;left:15px;color:white">
-        REAL WAR AR<br>HEALTH: 100<br>${selectedGun}
-      </div>
+    camera = new THREE.PerspectiveCamera(
+      45, holder.clientWidth / holder.clientHeight, 0.1, 100
+    );
+    camera.position.set(0, 1.3, 7);
 
-      <div style="position:absolute;top:45%;left:48%;
-        color:red;font-size:40px">+</div>
+    renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setSize(holder.clientWidth, holder.clientHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    holder.appendChild(renderer.domElement);
 
-      <div style="position:absolute;bottom:85px;right:10px;
-        font-size:100px">🔫</div>
+    scene.add(new THREE.HemisphereLight(0xffffff, 0x263326, 2));
 
-      <div style="position:absolute;bottom:20px;width:100%;
-        display:flex;justify-content:space-around">
-        <button id="aim">AIM</button>
-        <button id="fire">FIRE</button>
-        <button id="exit">EXIT</button>
-      </div>
-    `;
+    const light = new THREE.DirectionalLight(0xffffff, 3);
+    light.position.set(3, 5, 5);
+    scene.add(light);
 
-    document.body.appendChild(game);
+    const floor = new THREE.Mesh(
+      new THREE.PlaneGeometry(30, 30),
+      new THREE.MeshStandardMaterial({ color: "#26332a" })
+    );
+    floor.rotation.x = -Math.PI / 2;
+    floor.position.y = -1.5;
+    scene.add(floor);
 
-    const video = document.getElementById("camera");
-    video.srcObject = cameraStream;
-    await video.play();
+    buildGun();
 
-    document.getElementById("aim").onclick = () => {
-      video.style.transform =
-        video.style.transform ? "" : "scale(2)";
-    };
+    function animate() {
+      animation = requestAnimationFrame(animate);
+      if (gun) gun.rotation.y += 0.008;
+      renderer.render(scene, camera);
+    }
 
-    document.getElementById("fire").onclick = () => {
-      alert("LASER FIRED!");
-    };
-
-    document.getElementById("exit").onclick = () => {
-      stopGame();
-      openLobby();
-    };
+    animate();
 
   } catch (error) {
-    alert("Camera error: " + error.message);
+    document.getElementById("gun3D").textContent =
+      "3D loading failed. Check your internet connection.";
   }
 }
 
-function stopGame() {
-  cameraStream?.getTracks().forEach(track => track.stop());
-  cameraStream = null;
-  document.getElementById("game")?.remove();
+function buildGun() {
+  if (!THREE || !scene) return;
+
+  if (gun) scene.remove(gun);
+  gun = new THREE.Group();
+
+  const metal = new THREE.MeshStandardMaterial({
+    color: "#64747a", metalness: 0.8, roughness: 0.3
+  });
+
+  const dark = new THREE.MeshStandardMaterial({
+    color: "#141b20", metalness: 0.5, roughness: 0.6
+  });
+
+  const glow = new THREE.MeshStandardMaterial({
+    color: "#00cfff",
+    emissive: "#0077aa",
+    emissiveIntensity: 2
+  });
+
+  function part(w, h, d, x, y, z, material) {
+    const mesh = new THREE.Mesh(
+      new THREE.BoxGeometry(w, h, d), material
+    );
+    mesh.position.set(x, y, z);
+    gun.add(mesh);
+  }
+
+  const length = selectedGun === "SNIPER RIFLE" ? 4.5 :
+                 selectedGun === "LASER SMG" ? 2.5 : 3.2;
+
+  part(length, 0.45, 0.65, 0, 0, 0, metal);
+  part(length * 0.7, 0.18, 0.72, 0, 0.3, 0, dark);
+  part(1.1, 0.75, 0.5, -0.3, -0.55, 0, dark);
+  part(0.18, 0.18, 0.9, length / 2 + 0.4, 0, 0, glow);
+  part(0.7, 0.25, 0.8, 0, 0.65, 0, dark);
+  part(0.45, 0.12, 0.9, 0, 0.82, 0, glow);
+
+  scene.add(gun);
+  gun.rotation.x = 0.15;
+}
+
+async function startMatch() {
+  alert("Lobby ready! Camera gameplay and multiplayer are the next development stage.");
 }
 
 function playGame() {
+  openLobby();
+}
+
+function weapons() {
   openLobby();
 }
 
@@ -142,12 +180,6 @@ function multiplayer() {
   alert("Online multiplayer coming soon!");
 }
 
-function weapons() {
-  openLobby();
-}
-
 function settings() {
   alert("Settings coming soon!");
 }
-
-
