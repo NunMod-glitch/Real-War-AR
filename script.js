@@ -1,294 +1,604 @@
 
-/* =====================================
-   REAL WAR AR - MOBILE GAME PROTOTYPE
-   ===================================== */
+/* =========================================
+   REAL WAR AR - COMPLETE MOBILE PROTOTYPE
+   ========================================= */
 
 const SUPABASE_URL = "https://fsaqbvqpahlizpmzkkvk.supabase.co";
 const SUPABASE_KEY = "sb_publishable_eGDapwen3moVtOmJDvT4zg_JdL2urr9";
 
-/* LOAD SUPABASE */
-const supabaseScript = document.createElement("script");
-supabaseScript.src = "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2";
-document.head.appendChild(supabaseScript);
-
 let db = null;
-let playerId = crypto.randomUUID();
-let playerName = "Player";
+let myId = crypto.randomUUID();
+let myName = "Player";
+let myTeam = "RED";
 let roomCode = "";
+let players = [];
+let myX = 50;
+let myY = 50;
 let hp = 100;
 let ammo = 30;
+let isSprinting = false;
+let gameStarted = false;
+let channel = null;
+let gun = null;
+let gunScene = null;
+let gunCamera = null;
+let gunRenderer = null;
+let recoil = 0;
+let shooting = false;
+let joyActive = false;
 let joyX = 0;
 let joyY = 0;
-let sprinting = false;
-let gun = null;
-let recoil = 0;
-let kick = 0;
-let gameStarted = false;
-let playerRows = [];
+let syncTimer = null;
 
-supabaseScript.onload = () => {
-  db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
-  showLobby();
-};
+/* ---------- PAGE DESIGN ---------- */
 
-/* GAME INTERFACE */
 document.body.innerHTML = `
 <style>
 *{box-sizing:border-box}
-body{margin:0;background:#080b10;color:white;font-family:Arial;overflow:hidden}
-button{background:#252b35;color:white;border:1px solid #777;border-radius:12px;padding:13px;font-weight:bold}
-#game{position:fixed;inset:0;background:#111}
-#camera{position:absolute;width:100%;height:100%;object-fit:cover}
-#hud{position:absolute;inset:0;pointer-events:none}
-#hud button,#joystick{pointer-events:auto}
-#hpBox{position:absolute;top:20px;left:15px;width:155px;height:15px;background:#555;border:1px solid white}
-#hpFill{height:100%;background:#24e45b;width:100%}
-#hpText{position:absolute;top:40px;left:15px}
-#gunStage{position:absolute;right:0;bottom:85px;width:250px;height:230px;z-index:5;pointer-events:none}
-#gunStage canvas{width:100%;height:100%}
-#joystick{position:absolute;bottom:30px;left:25px;width:130px;height:130px;border:3px solid #ffffff88;border-radius:50%;background:#ffffff22;touch-action:none}
-#knob{position:absolute;width:55px;height:55px;border-radius:50%;background:#ddd9;left:35px;top:35px}
-#sprint{position:absolute;bottom:175px;left:45px}
-#controls{position:absolute;right:15px;bottom:25px;display:flex;gap:8px;align-items:center}
-#fire{width:75px;height:75px;border-radius:50%;background:#a21c1c}
-#scope{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);font-size:35px;color:#00ff99}
-#roomList{max-height:160px;overflow:auto}
-#players{position:absolute;top:65px;right:15px;text-align:right;font-size:12px}
-#lobby{padding:25px}
-input{padding:13px;border-radius:8px;border:0;width:100%;margin:8px 0}
+body{
+ margin:0;background:#080b10;color:white;
+ font-family:Arial,sans-serif;overflow:hidden;
+}
+button,input{
+ font-size:16px;border:0;border-radius:10px;
+ padding:13px;
+}
+button{
+ background:#d71920;color:white;font-weight:bold;
+ cursor:pointer;
+}
+input{background:#202832;color:white;width:100%;margin:6px 0}
+#lobby{
+ padding:22px;max-width:480px;margin:auto;
+ text-align:center;height:100vh;overflow:auto;
+ background:linear-gradient(160deg,#161d28,#080b10);
+}
+.logo{font-size:30px;font-weight:900;color:#ff3030;margin:35px 0}
+.subtitle{color:#9da9b8;margin-bottom:30px}
+.panel{
+ background:#151d27;padding:18px;border-radius:15px;
+ margin:15px 0;text-align:left;
+}
+.panel h3{margin-top:0}
+.secondary{background:#263443}
+#game{
+ display:none;position:fixed;inset:0;background:#05080c;
+ overflow:hidden;
+}
+#camera{
+ position:absolute;width:100%;height:100%;
+ object-fit:cover;inset:0;
+}
+#dark{
+ position:absolute;inset:0;
+ background:linear-gradient(180deg,#0008,transparent 35%,#0007);
+ pointer-events:none;
+}
+#topbar{
+ position:absolute;top:0;left:0;right:0;
+ display:flex;justify-content:space-between;align-items:center;
+ padding:12px;gap:8px;z-index:5;
+}
+.info{
+ background:#111d;color:white;padding:10px;
+ border-radius:10px;font-size:13px;
+}
+#roomLabel{color:#ffdf55;font-weight:bold}
+#playersBox{
+ position:absolute;top:65px;left:10px;z-index:5;
+ background:#101820dd;padding:10px;border-radius:10px;
+ max-width:155px;font-size:12px;max-height:180px;overflow:auto;
+}
+.player{padding:5px;border-bottom:1px solid #ffffff22}
+.red{color:#ff5555}.blue{color:#65aaff}
+#healthBox{
+ position:absolute;bottom:18px;left:12px;z-index:6;
+ background:#101820dd;padding:10px;border-radius:10px;
+ width:145px;
+}
+#healthBar{height:9px;background:#333;border-radius:8px;overflow:hidden}
+#healthFill{height:100%;width:100%;background:#20d46b}
+#ammoBox{
+ position:absolute;bottom:22px;right:18px;z-index:6;
+ background:#101820dd;padding:12px;border-radius:10px;
+ font-weight:bold;
+}
+#gunCanvas{
+ position:absolute;right:0;bottom:65px;width:55%;height:42%;
+ z-index:3;pointer-events:none;
+}
+#controls{
+ position:absolute;bottom:15px;left:0;right:0;
+ z-index:8;display:flex;justify-content:space-between;
+ align-items:end;padding:0 12px;pointer-events:none;
+}
+#joystick{
+ width:125px;height:125px;border-radius:50%;
+ background:#ffffff30;border:2px solid #ffffff77;
+ position:relative;pointer-events:auto;touch-action:none;
+}
+#knob{
+ width:48px;height:48px;border-radius:50%;
+ background:#ffffffbb;position:absolute;left:36px;top:36px;
+}
+.actions{display:flex;gap:8px;align-items:end;pointer-events:auto}
+.action{
+ width:66px;height:66px;border-radius:50%;
+ background:#d71920;border:2px solid white;
+ font-size:12px;padding:5px;
+}
+#fireBtn{width:82px;height:82px;background:#f04422}
+#aimBtn{background:#283d65}
+#sprintBtn{background:#555}
+#reloadBtn{background:#333}
+#exitBtn{background:#333;padding:9px}
+#message{
+ position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);
+ z-index:10;background:#111d;padding:15px;border-radius:12px;
+ display:none;text-align:center;
+}
 </style>
 
 <div id="lobby">
-<h1>REAL WAR AR</h1>
-<p>Online Multiplayer</p>
-<input id="name" placeholder="Your player name" value="Player">
-<input id="room" placeholder="Room code">
-<button onclick="createRoom()">CREATE ROOM</button>
-<button onclick="joinRoom()">JOIN ROOM</button>
+ <div class="logo">REAL WAR AR</div>
+ <div class="subtitle">MOBILE MULTIPLAYER PROTOTYPE</div>
+
+ <div class="panel">
+  <h3>CREATE ROOM</h3>
+  <input id="nameCreate" placeholder="Your player name" maxlength="18">
+  <button style="width:100%" onclick="createRoom()">CREATE ROOM</button>
+ </div>
+
+ <div class="panel">
+  <h3>JOIN ROOM</h3>
+  <input id="nameJoin" placeholder="Your player name" maxlength="18">
+  <input id="roomInput" placeholder="Enter room code" maxlength="8">
+  <button style="width:100%" onclick="joinRoom()">JOIN ROOM</button>
+ </div>
+ <p id="status">Connecting to server...</p>
 </div>
 
-<div id="game" style="display:none">
-<video id="camera" autoplay playsinline muted></video>
-<div id="hud">
-<div id="hpBox"><div id="hpFill"></div></div>
-<div id="hpText">HP: 100</div>
-<div id="players"></div>
-<div id="scope">+</div>
-<div id="gunStage"></div>
-<div id="joystick"><div id="knob"></div></div>
-<button id="sprint">SPRINT</button>
-<div id="controls">
-<button id="aim">AIM</button>
-<button id="reload">RELOAD</button>
-<button id="fire">FIRE</button>
-</div>
-</div>
+<div id="game">
+ <video id="camera" autoplay playsinline muted></video>
+ <div id="dark"></div>
+
+ <div id="topbar">
+  <div class="info" id="roomLabel">ROOM: -----</div>
+  <div class="info" id="teamLabel">TEAM: RED</div>
+  <button id="exitBtn" onclick="leaveGame()">EXIT</button>
+ </div>
+
+ <div id="playersBox">
+  <b>PLAYERS</b>
+  <div id="playerList">Waiting for players...</div>
+ </div>
+
+ <canvas id="gunCanvas"></canvas>
+
+ <div id="healthBox">
+  <div>HP: <span id="hpText">100</span></div>
+  <div id="healthBar"><div id="healthFill"></div></div>
+ </div>
+
+ <div id="ammoBox">AMMO: <span id="ammoText">30</span></div>
+
+ <div id="controls">
+  <div id="joystick"><div id="knob"></div></div>
+  <div class="actions">
+   <button class="action" id="sprintBtn" onclick="toggleSprint()">RUN</button>
+   <button class="action" id="reloadBtn" onclick="reloadGun()">RELOAD</button>
+   <button class="action" id="aimBtn" onclick="toggleAim()">AIM</button>
+   <button class="action" id="fireBtn" onclick="fireGun()">FIRE</button>
+  </div>
+ </div>
+
+ <div id="message"></div>
 </div>
 `;
 
-function showLobby(){
- document.getElementById("lobby").style.display="block";
+/* ---------- CONNECT SUPABASE ---------- */
+
+const supabaseScript = document.createElement("script");
+supabaseScript.src =
+ "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2";
+
+supabaseScript.onload = async () => {
+ try {
+  db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+  const { error } = await db.from("game_rooms").select("room_code").limit(1);
+  if (error) throw error;
+  document.getElementById("status").textContent = "SERVER CONNECTED";
+ } catch (error) {
+  document.getElementById("status").textContent =
+   "Connection error: " + error.message;
+ }
+};
+
+supabaseScript.onerror = () => {
+ document.getElementById("status").textContent =
+  "Could not load Supabase. Check your internet connection.";
+};
+
+document.head.appendChild(supabaseScript);
+
+/* ---------- ROOM FUNCTIONS ---------- */
+
+function makeRoomCode() {
+ return Math.random().toString(36).substring(2, 8).toUpperCase();
 }
 
-async function createRoom(){
- if(!db)return alert("Connecting to server...");
- playerName=document.getElementById("name").value||"Player";
- roomCode=Math.random().toString(36).substring(2,8).toUpperCase();
+async function createRoom() {
+ if (!db) return alert("Connecting to server. Try again.");
+ myName = document.getElementById("nameCreate").value.trim() || "Player";
+ roomCode = makeRoomCode();
 
- const {error}=await db.from("game_rooms").insert({
-  room_code:roomCode,
-  host_id:playerId,
-  max_players:10
+ const { error } = await db.from("game_rooms").insert({
+  room_code: roomCode
  });
- if(error)return alert(error.message);
 
- document.getElementById("room").value=roomCode;
+ if (error) return alert("Room error: " + error.message);
+
  await enterRoom();
 }
 
-async function joinRoom(){
- if(!db)return alert("Connecting to server...");
- playerName=document.getElementById("name").value||"Player";
- roomCode=document.getElementById("room").value.trim().toUpperCase();
- if(!roomCode)return alert("Enter room code");
- const {data,error}=await db.from("game_rooms")
-  .select("room_code").eq("room_code",roomCode).maybeSingle();
- if(error||!data)return alert("Room not found");
+async function joinRoom() {
+ if (!db) return alert("Connecting to server. Try again.");
+
+ myName = document.getElementById("nameJoin").value.trim() || "Player";
+ roomCode = document.getElementById("roomInput").value.trim().toUpperCase();
+
+ if (!roomCode) return alert("Enter a room code.");
+
+ const { data, error } = await db
+  .from("game_rooms")
+  .select("room_code")
+  .eq("room_code", roomCode)
+  .maybeSingle();
+
+ if (error || !data) return alert("Room not found.");
+
  await enterRoom();
 }
 
-async function enterRoom(){
- const {data:existing}=await db.from("game_players")
-  .select("id").eq("room_code",roomCode);
+async function enterRoom() {
+ const { data: existing, error } = await db
+  .from("game_players")
+  .select("id,team")
+  .eq("room_code", roomCode);
 
- if((existing||[]).length>=10)return alert("Room full");
+ if (error) return alert("Could not load players: " + error.message);
 
- const team=(existing||[]).length%2===0?"RED":"BLUE";
+ if ((existing || []).length >= 10) {
+  return alert("Room is full (10 players maximum).");
+ }
 
- const {error}=await db.from("game_players").insert({
-  id:playerId,
-  room_code:roomCode,
-  player_name:playerName,
-  team:team,
-  x:50,y:50,hp:100,alive:true
+ const redCount = (existing || []).filter(p => p.team === "RED").length;
+ const blueCount = (existing || []).filter(p => p.team === "BLUE").length;
+
+ myTeam = redCount <= blueCount ? "RED" : "BLUE";
+
+ const { error: insertError } = await db.from("game_players").insert({
+  id: myId,
+  room_code: roomCode,
+  player_name: myName,
+  team: myTeam,
+  x: myX,
+  y: myY,
+  hp: 100,
+  alive: true
  });
- if(error)return alert(error.message);
 
- document.getElementById("lobby").style.display="none";
- document.getElementById("game").style.display="block";
- gameStarted=true;
- startCamera();
- startRealtime();
- create3Dgun();
+ if (insertError) return alert("Join error: " + insertError.message);
+
+ gameStarted = true;
+
+ document.getElementById("lobby").style.display = "none";
+ document.getElementById("game").style.display = "block";
+ document.getElementById("roomLabel").textContent = "ROOM: " + roomCode;
+ document.getElementById("teamLabel").textContent = "TEAM: " + myTeam;
+
+ await startCamera();
+ startGun();
+ subscribePlayers();
+ await refreshPlayers();
+
+ syncTimer = setInterval(syncPosition, 500);
 }
 
-/* CAMERA */
-async function startCamera(){
- try{
-  const stream=await navigator.mediaDevices.getUserMedia({
-   video:{facingMode:"environment"},audio:false
+/* ---------- CAMERA ---------- */
+
+async function startCamera() {
+ try {
+  const stream = await navigator.mediaDevices.getUserMedia({
+   video: { facingMode: "environment" },
+   audio: false
   });
-  document.getElementById("camera").srcObject=stream;
- }catch(e){
-  alert("Allow camera access in Safari settings.");
+  document.getElementById("camera").srcObject = stream;
+ } catch (error) {
+  showMessage("Camera unavailable. Check camera permission.");
  }
 }
 
-/* JOYSTICK */
-const joy=document.getElementById("joystick");
-const knob=document.getElementById("knob");
+/* ---------- MULTIPLAYER ---------- */
 
-function moveJoy(e){
- const r=joy.getBoundingClientRect();
- let dx=e.clientX-(r.left+r.width/2);
- let dy=e.clientY-(r.top+r.height/2);
- const len=Math.hypot(dx,dy);
- if(len>42){dx=dx/len*42;dy=dy/len*42;}
- joyX=dx/42;
- joyY=dy/42;
- knob.style.transform=`translate(${dx}px,${dy}px)`;
+function subscribePlayers() {
+ if (channel) db.removeChannel(channel);
+
+ channel = db.channel("room-" + roomCode)
+  .on("postgres_changes", {
+   event: "*",
+   schema: "public",
+   table: "game_players",
+   filter: "room_code=eq." + roomCode
+  }, () => refreshPlayers())
+  .subscribe();
 }
 
-function stopJoy(){
- joyX=0;joyY=0;
- knob.style.transform="translate(0,0)";
+async function refreshPlayers() {
+ if (!gameStarted) return;
+
+ const { data, error } = await db
+  .from("game_players")
+  .select("id,player_name,team,x,y,hp,alive")
+  .eq("room_code", roomCode);
+
+ if (error) return;
+
+ players = data || [];
+ drawPlayerList();
 }
 
-joy.addEventListener("pointerdown",e=>{
- joy.setPointerCapture(e.pointerId);
- moveJoy(e);
-});
-joy.addEventListener("pointermove",e=>{
- if(e.buttons)moveJoy(e);
-});
-joy.addEventListener("pointerup",stopJoy);
-joy.addEventListener("pointercancel",stopJoy);
+function drawPlayerList() {
+ const list = document.getElementById("playerList");
 
-document.getElementById("sprint").onclick=()=>{
- sprinting=!sprinting;
- document.getElementById("sprint").style.background=sprinting?"#16833c":"#252b35";
-};
+ list.innerHTML = players.map(p => {
+  const color = p.team === "RED" ? "red" : "blue";
+  const you = p.id === myId ? " (YOU)" : "";
+  return `
+   <div class="player ${color}">
+    ${escapeHTML(p.player_name)}${you}<br>
+    ${p.team} | HP: ${p.hp}
+   </div>`;
+ }).join("") || "No players";
+}
 
-/* POSITION SYNC */
-setInterval(async()=>{
- if(!db||!gameStarted)return;
- if(joyX===0&&joyY===0)return;
+function escapeHTML(value) {
+ return String(value).replace(/[&<>"']/g, c => ({
+  "&":"&amp;","<":"&lt;",">":"&gt;",
+  '"':"&quot;","'":"&#39;"
+ }[c]));
+}
 
- const speed=sprinting?4:1.5;
- const {data}=await db.from("game_players")
-  .select("x,y").eq("id",playerId).maybeSingle();
+async function syncPosition() {
+ if (!gameStarted || !db) return;
 
- if(!data)return;
- const x=Math.max(0,Math.min(100,data.x+joyX*speed));
- const y=Math.max(0,Math.min(100,data.y+joyY*speed));
+ myX = Math.max(0, Math.min(100, myX + joyX * (isSprinting ? 2 : 1)));
+ myY = Math.max(0, Math.min(100, myY + joyY * (isSprinting ? 2 : 1)));
 
  await db.from("game_players")
-  .update({x,y}).eq("id",playerId);
-},400);
-
-/* LIVE PLAYERS */
-function startRealtime(){
- db.channel("room-"+roomCode)
- .on("postgres_changes",{
-  event:"*",schema:"public",table:"game_players",
-  filter:"room_code=eq."+roomCode
- },refreshPlayers).subscribe();
- refreshPlayers();
+  .update({ x: myX, y: myY })
+  .eq("id", myId)
+  .eq("room_code", roomCode);
 }
 
-async function refreshPlayers(){
- const {data,error}=await db.from("game_players")
-  .select("id,player_name,team,x,y,hp,alive")
-  .eq("room_code",roomCode);
+/* ---------- JOYSTICK ---------- */
 
- if(error)return;
- playerRows=data||[];
- document.getElementById("players").innerHTML=
- playerRows.map(p=>`${p.player_name} (${p.team}) HP:${p.hp??100}`).join("<br>");
-}
+const joystick = document.getElementById("joystick");
+const knob = document.getElementById("knob");
 
-/* GUN */
-async function create3Dgun(){
- const THREE=await import("https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js");
- const stage=document.getElementById("gunStage");
- const scene=new THREE.Scene();
- const camera=new THREE.PerspectiveCamera(45,stage.clientWidth/stage.clientHeight,.1,100);
- camera.position.z=5;
+function moveJoystick(event) {
+ const rect = joystick.getBoundingClientRect();
+ const touch = event.touches ? event.touches[0] : event;
+ let x = touch.clientX - rect.left - rect.width / 2;
+ let y = touch.clientY - rect.top - rect.height / 2;
 
- const renderer=new THREE.WebGLRenderer({alpha:true,antialias:true});
- renderer.setSize(stage.clientWidth,stage.clientHeight);
- renderer.setPixelRatio(Math.min(devicePixelRatio,2));
- stage.appendChild(renderer.domElement);
- scene.add(new THREE.HemisphereLight(0xffffff,0x333333,2));
-
- gun=new THREE.Group();
- const metal=new THREE.MeshStandardMaterial({color:0x252a30,metalness:.7,roughness:.3});
- const dark=new THREE.MeshStandardMaterial({color:0x090b0e});
-
- function part(w,h,d,x,y,z,mat=metal){
-  const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat);
-  m.position.set(x,y,z);gun.add(m);
+ const max = 38;
+ const distance = Math.sqrt(x*x + y*y);
+ if (distance > max) {
+  x = x / distance * max;
+  y = y / distance * max;
  }
 
- part(1.5,.32,.35,0,0,0);
- part(1.8,.12,.12,.95,.04,0,dark);
- part(.7,.25,.3,-.9,-.05,0,dark);
- part(.35,.65,.3,.1,-.43,0,dark);
- part(.3,.45,.3,-.3,-.35,0,metal);
- part(.8,.09,.09,.1,.2,0,dark);
- scene.add(gun);
- gun.position.set(.25,-.25,0);
+ knob.style.left = (36 + x) + "px";
+ knob.style.top = (36 + y) + "px";
 
- function animate(){
-  requestAnimationFrame(animate);
-  recoil*=.78;
-  kick*=.78;
-  gun.position.y=-.25+recoil;
-  gun.position.z=kick;
-  gun.rotation.x=-.1-recoil*.5;
-  renderer.render(scene,camera);
- }
- animate();
+ joyX = x / max;
+ joyY = y / max;
 }
 
-/* FIRE AND RECOIL */
-document.getElementById("fire").onclick=async()=>{
- if(ammo<=0)return;
+function stopJoystick() {
+ joyActive = false;
+ joyX = 0;
+ joyY = 0;
+ knob.style.left = "36px";
+ knob.style.top = "36px";
+}
+
+joystick.addEventListener("pointerdown", e => {
+ joyActive = true;
+ joystick.setPointerCapture(e.pointerId);
+ moveJoystick(e);
+});
+joystick.addEventListener("pointermove", e => {
+ if (joyActive) moveJoystick(e);
+});
+joystick.addEventListener("pointerup", stopJoystick);
+joystick.addEventListener("pointercancel", stopJoystick);
+
+function toggleSprint() {
+ isSprinting = !isSprinting;
+ document.getElementById("sprintBtn").textContent =
+  isSprinting ? "RUN ON" : "RUN";
+}
+
+/* ---------- GUN ---------- */
+
+async function startGun() {
+ try {
+  const THREE = await import(
+   "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"
+  );
+
+  const canvas = document.getElementById("gunCanvas");
+
+  gunScene = new THREE.Scene();
+  gunCamera = new THREE.PerspectiveCamera(45, 1, 0.1, 100);
+  gunCamera.position.set(0, 0, 5);
+
+  gunRenderer = new THREE.WebGLRenderer({
+   canvas: canvas,
+   alpha: true,
+   antialias: true
+  });
+  gunRenderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+
+  const light = new THREE.DirectionalLight(0xffffff, 2);
+  light.position.set(2, 3, 5);
+  gunScene.add(light);
+  gunScene.add(new THREE.AmbientLight(0xffffff, 1));
+
+  gun = new THREE.Group();
+
+  const metal = new THREE.MeshStandardMaterial({
+   color: 0x252a30, metalness: 0.8, roughness: 0.3
+  });
+  const dark = new THREE.MeshStandardMaterial({
+   color: 0x111318, metalness: 0.3, roughness: 0.8
+  });
+  const red = new THREE.MeshStandardMaterial({
+   color: 0xc51c26, metalness: 0.5, roughness: 0.4
+  });
+
+  function part(x,y,z,sx,sy,sz,material) {
+   const mesh = new THREE.Mesh(
+    new THREE.BoxGeometry(sx,sy,sz), material
+   );
+   mesh.position.set(x,y,z);
+   gun.add(mesh);
+  }
+
+  // Original stylized 3D game prop, not a real weapon.
+  part(0,0,0,1.5,0.35,0.4,metal);
+  part(0.55,0.25,0,0.65,0.16,0.25,dark);
+  part(-0.55,-0.32,0,0.35,0.7,0.3,dark);
+  part(0,-0.05,0.25,0.55,0.12,0.1,red);
+  part(0.7,0,0,0.35,0.2,0.25,dark);
+  part(-0.8,0,0,0.3,0.25,0.3,metal);
+
+  gun.rotation.y = -0.25;
+  gun.rotation.z = -0.12;
+  gun.position.set(0.2,-0.35,0);
+  gunScene.add(gun);
+
+  function resizeGun() {
+   const w = canvas.clientWidth;
+   const h = canvas.clientHeight;
+   if (!w || !h) return;
+   gunRenderer.setSize(w,h,false);
+   gunCamera.aspect = w/h;
+   gunCamera.updateProjectionMatrix();
+  }
+
+  window.addEventListener("resize", resizeGun);
+  resizeGun();
+
+  function animate() {
+   if (!gunRenderer) return;
+   requestAnimationFrame(animate);
+
+   if (gun) {
+    recoil *= 0.82;
+    gun.position.z = recoil;
+    gun.rotation.x = recoil * 0.3;
+   }
+
+   gunRenderer.render(gunScene,gunCamera);
+  }
+
+  animate();
+
+ } catch (error) {
+  console.error("3D gun could not load:", error);
+  showMessage("3D gun failed to load. Check your internet.");
+ }
+}
+
+function fireGun() {
+ if (ammo <= 0) {
+  showMessage("OUT OF AMMO - RELOAD");
+  return;
+ }
+
  ammo--;
- document.getElementById("fire").textContent=ammo;
- recoil=.4;
- kick=.25;
+ recoil = -0.45;
+ updateAmmo();
 
- // This prototype has no verified physical body hit detection.
- // It does not damage another online player.
-};
+ // Visual firing only. No enemy damage is applied.
+}
 
-document.getElementById("reload").onclick=()=>{
- ammo=30;
- document.getElementById("fire").textContent="FIRE";
-};
+function reloadGun() {
+ ammo = 30;
+ updateAmmo();
+ showMessage("RELOADED");
+}
 
-document.getElementById("aim").onclick=()=>{
- const video=document.getElementById("camera");
- video.style.transform=video.style.transform==="scale(1.5)"?"scale(1)":"scale(1.5)";
-};
+function updateAmmo() {
+ document.getElementById("ammoText").textContent = ammo;
+}
+
+let aiming = false;
+
+function toggleAim() {
+ aiming = !aiming;
+ const camera = document.getElementById("camera");
+ camera.style.transform = aiming ? "scale(1.5)" : "scale(1)";
+ camera.style.transition = "transform .2s";
+ document.getElementById("aimBtn").textContent =
+  aiming ? "ZOOM OFF" : "AIM";
+}
+
+/* ---------- UI ---------- */
+
+let messageTimer;
+
+function showMessage(message) {
+ const box = document.getElementById("message");
+ box.textContent = message;
+ box.style.display = "block";
+ clearTimeout(messageTimer);
+ messageTimer = setTimeout(() => {
+  box.style.display = "none";
+ }, 1800);
+}
+
+async function leaveGame() {
+ gameStarted = false;
+
+ if (syncTimer) clearInterval(syncTimer);
+ if (channel) await db.removeChannel(channel);
+
+ const video = document.getElementById("camera");
+ if (video.srcObject) {
+  video.srcObject.getTracks().forEach(track => track.stop());
+  video.srcObject = null;
+ }
+
+ if (db) {
+  await db.from("game_players")
+   .delete()
+   .eq("id", myId)
+   .eq("room_code", roomCode);
+ }
+
+ if (gunRenderer) {
+  gunRenderer.dispose();
+  gunRenderer = null;
+ }
+
+ gun = null;
+ players = [];
+ roomCode = "";
+ document.getElementById("game").style.display = "none";
+ document.getElementById("lobby").style.display = "block";
+ document.getElementById("status").textContent = "You left the room.";
+}
