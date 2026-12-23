@@ -1,77 +1,127 @@
 
-let cameraStream;
-let aiming = false;
-let health = 100;
+let cameraStream = null;
+let selectedGun = "LASER RIFLE";
 
-async function playGame() {
+const guns = ["LASER RIFLE", "SNIPER", "LASER SMG"];
+
+function openLobby() {
+  document.getElementById("lobby")?.remove();
+
+  const lobby = document.createElement("div");
+  lobby.id = "lobby";
+  lobby.style.cssText = `
+    position:fixed;inset:0;z-index:9999;
+    background:linear-gradient(#101b19dd,#080e0ddd),
+    url('https://images.unsplash.com/photo-1519608487953-e999c86e7455') center/cover;
+    color:white;font-family:Arial;text-align:center;
+    padding:25px;box-sizing:border-box;overflow:auto;
+  `;
+
+  lobby.innerHTML = `
+    <h1>REAL WAR AR</h1>
+    <p>TACTICAL AR BATTLE</p>
+    <h3>PLAYER LOBBY</h3>
+    <div style="padding:15px;background:#26352dcc;border-radius:12px">
+      PLAYER 01<br>LEVEL 1<br>READY
+    </div>
+
+    <h3>SELECT YOUR GUN</h3>
+    <div id="gunList"></div>
+
+    <div id="gunPreview" style="
+      margin:20px auto;padding:25px;
+      background:#26352d;border-radius:12px;
+    ">
+      <div style="font-size:65px">🔫</div>
+      <h3 id="gunName">LASER RIFLE</h3>
+    </div>
+
+    <p>GAME MODE: TEAM BATTLE</p>
+    <p>PLAYERS: 10 | 5 VS 5</p>
+
+    <button id="startMatch" style="
+      width:100%;padding:18px;background:#536b37;
+      color:white;font-size:20px;border:0;border-radius:8px">
+      START MATCH
+    </button>
+  `;
+
+  document.body.appendChild(lobby);
+
+  const list = document.getElementById("gunList");
+
+  guns.forEach(gun => {
+    const button = document.createElement("button");
+    button.textContent = gun;
+    button.style.cssText =
+      "padding:12px;margin:5px;background:#354638;color:white;border:1px solid #9aaa80;border-radius:7px";
+
+    button.onclick = () => {
+      selectedGun = gun;
+      document.getElementById("gunName").textContent = gun;
+    };
+
+    list.appendChild(button);
+  });
+
+  document.getElementById("startMatch").onclick = startMatch;
+}
+
+async function startMatch() {
   try {
     cameraStream = await navigator.mediaDevices.getUserMedia({
       video: { facingMode: "environment" },
       audio: false
     });
 
-    document.getElementById("gameLayer")?.remove();
+    document.getElementById("lobby")?.remove();
 
-    const layer = document.createElement("div");
-    layer.id = "gameLayer";
-    layer.style.cssText = `
-      position:fixed;inset:0;z-index:9999;
-      background:#000;
-    `;
+    const game = document.createElement("div");
+    game.id = "game";
+    game.style.cssText =
+      "position:fixed;inset:0;z-index:9999;background:black";
 
-    layer.innerHTML = `
-      <video id="gameCamera" autoplay playsinline
+    game.innerHTML = `
+      <video id="camera" autoplay playsinline
         style="width:100%;height:100%;object-fit:cover"></video>
 
-      <div id="crosshair" style="
-        position:absolute;left:50%;top:50%;
-        transform:translate(-50%,-50%);
-        color:#ff3030;font-size:38px;font-weight:bold;
-      ">+</div>
-
-      <div style="
-        position:absolute;top:25px;left:20px;
-        color:white;font:bold 18px Arial;
-      ">
-        REAL WAR AR
-        <div id="health">HEALTH: 100</div>
+      <div style="position:absolute;top:20px;left:15px;color:white">
+        REAL WAR AR<br>HEALTH: 100<br>${selectedGun}
       </div>
 
-      <div id="flash" style="
-        position:absolute;inset:0;
-        background:#ff0000;opacity:0;
-        pointer-events:none;
-      "></div>
+      <div style="position:absolute;top:45%;left:48%;
+        color:red;font-size:40px">+</div>
 
-      <div style="
-        position:absolute;bottom:35px;width:100%;
-        display:flex;justify-content:space-evenly;
-      ">
-        <button id="aimBtn">AIM</button>
-        <button id="fireBtn">FIRE</button>
-        <button id="exitBtn">EXIT</button>
+      <div style="position:absolute;bottom:85px;right:10px;
+        font-size:100px">🔫</div>
+
+      <div style="position:absolute;bottom:20px;width:100%;
+        display:flex;justify-content:space-around">
+        <button id="aim">AIM</button>
+        <button id="fire">FIRE</button>
+        <button id="exit">EXIT</button>
       </div>
     `;
 
-    document.body.appendChild(layer);
+    document.body.appendChild(game);
 
-    const video = document.getElementById("gameCamera");
+    const video = document.getElementById("camera");
     video.srcObject = cameraStream;
     await video.play();
 
-    document.getElementById("aimBtn").onclick = () => {
-      aiming = !aiming;
-      document.getElementById("crosshair").style.fontSize =
-        aiming ? "55px" : "38px";
+    document.getElementById("aim").onclick = () => {
+      video.style.transform =
+        video.style.transform ? "" : "scale(2)";
     };
 
-    document.getElementById("fireBtn").onclick = () => {
-      const flash = document.getElementById("flash");
-      flash.style.opacity = "0.35";
-      setTimeout(() => flash.style.opacity = "0", 120);
+    document.getElementById("fire").onclick = () => {
+      alert("LASER FIRED!");
     };
 
-    document.getElementById("exitBtn").onclick = stopGame;
+    document.getElementById("exit").onclick = () => {
+      stopGame();
+      openLobby();
+    };
 
   } catch (error) {
     alert("Camera error: " + error.message);
@@ -79,13 +129,13 @@ async function playGame() {
 }
 
 function stopGame() {
-  if (cameraStream) {
-    cameraStream.getTracks().forEach(track => track.stop());
-    cameraStream = null;
-  }
+  cameraStream?.getTracks().forEach(track => track.stop());
+  cameraStream = null;
+  document.getElementById("game")?.remove();
+}
 
-  document.getElementById("gameLayer")?.remove();
-  aiming = false;
+function playGame() {
+  openLobby();
 }
 
 function multiplayer() {
@@ -93,10 +143,11 @@ function multiplayer() {
 }
 
 function weapons() {
-  alert("Weapon selection coming soon!");
+  openLobby();
 }
 
 function settings() {
   alert("Settings coming soon!");
 }
+
 
